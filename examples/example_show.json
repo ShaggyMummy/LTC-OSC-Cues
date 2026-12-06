@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "settings": {
+    "timecode_offset": "00:00:00:00",
+    "freewheel_ms": 500,
+    "loss_timeout_ms": 2000,
+    "confirm_timeout_ms": 500,
+    "default_retry_count": 0,
+    "default_window": "00:15:00:00",
+    "osc_input_port": 7001,
+    "nominal_fps": "30",
+    "jump_tolerance_frames": 8,
+    "eject_enabled": true,
+    "audio_device": null,
+    "audio_channel": 0,
+    "sample_rate": null,
+    "eject_messages": [
+      {
+        "target_id": "resolume",
+        "address": "/composition/disconnectall",
+        "args": []
+      }
+    ]
+  },
+  "targets": [
+    {
+      "id": "resolume",
+      "name": "Resolume",
+      "host": "127.0.0.1",
+      "port": 7000
+    }
+  ],
+  "cues": [
+    {
+      "id": "open",
+      "enabled": true,
+      "start": "01:00:00:00",
+      "label": "Open wide",
+      "target_id": "resolume",
+      "address": "/composition/layers/1/clips/1/connect",
+      "args": [{"type": "int", "value": 1}]
+    },
+    {
+      "id": "logo",
+      "enabled": true,
+      "start": "01:00:30:00",
+      "label": "Logo",
+      "target_id": "resolume",
+      "address": "/composition/layers/1/clips/2/connect",
+      "args": [{"type": "int", "value": 1}]
+    },
+    {
+      "id": "cam",
+      "enabled": true,
+      "start": "01:02:00:00",
+      "end": "01:02:15:00",
+      "label": "Cam 2",
+      "target_id": "resolume",
+      "address": "/composition/layers/2/clips/1/connect",
+      "args": [{"type": "int", "value": 1}]
+    },
+    {
+      "id": "clear",
+      "enabled": true,
+      "start": "01:10:00:00",
+      "label": "Clear layer 1",
+      "target_id": "resolume",
+      "address": "/composition/layers/1/clear",
+      "args": []
+    }
+  ]
+}

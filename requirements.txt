@@ -1,0 +1,4 @@
+PySide6>=6.6
+sounddevice>=0.4.6
+numpy>=1.26
+python-osc>=1.8.3

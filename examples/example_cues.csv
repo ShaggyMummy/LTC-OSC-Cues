@@ -1,0 +1,5 @@
+enabled,start,end,label,target,address,args,retry_count
+true,01:00:00:00,,Open wide,Resolume,/composition/layers/1/clips/1/connect,int:1,
+true,01:00:30:00,,Logo,Resolume,/composition/layers/1/clips/2/connect,int:1,
+true,01:02:00:00,01:02:15:00,Cam 2,Resolume,/composition/layers/2/clips/1/connect,int:1,
+true,01:10:00:00,,Clear layer 1,Resolume,/composition/layers/1/clear,,
