@@ -1,6 +1,6 @@
-# OSC-Cues
+# LTC-OSC-Cues
 
-OSC-Cues chases SMPTE LTC timecode on an audio input and sends OSC to Resolume (or any other target) when the timecode is inside a cue's range. It is a standalone replacement for an older Unreal Engine project: one operator, one Windows machine beside the Resolume computer, no game engine.
+LTC-OSC-Cues chases SMPTE LTC timecode on an audio input and sends OSC to Resolume (or any other target) when the timecode is inside a cue's range. It is a standalone replacement for an older Unreal Engine project: one operator, one Windows machine beside the Resolume computer, no game engine.
 
 It runs on Python 3.11+ with open-source libraries only (PySide6, sounddevice, python-osc, numpy). The LTC decoder is built in. There is no network account and no API key.
 
@@ -40,6 +40,8 @@ The **GO** button manually fires the next cue (the earliest start still ahead of
 Windows is the machine this is for. Linux runs the same code.
 
 ```bash
+git clone https://origin.cursor.com/git/shaggymummy/LTC-OSC-Cues.git
+cd LTC-OSC-Cues
 python -m venv .venv
 # Windows: .venv\Scripts\activate
 source .venv/bin/activate
