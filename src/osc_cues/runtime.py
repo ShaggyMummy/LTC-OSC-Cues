@@ -223,19 +223,26 @@ class Runtime:
             self.confirm.mark(cue.id, "unconfirmed")
             self.log("error", f"UNCONFIRMED {name} (send failed: {exc})")
             return
-        retries = (
-            cue.retry_count
-            if cue.retry_count is not None
-            else self.show.settings.default_retry_count
-        )
-        self.confirm.expect(cue, target, values, now, int(retries))
         self.ejected = False
         where = self.clock.timecode.format() if self.clock.timecode else "--:--:--:--"
         verb = "MANUAL" if manual else "FIRE"
-        self.log(
-            "info",
-            f"{verb} {where}  {name}  -> {target.name} {cue.address} {format_args(cue.args)}",
-        )
+        args_text = format_args(cue.args)
+        if target.expect_confirmation:
+            retries = (
+                cue.retry_count
+                if cue.retry_count is not None
+                else self.show.settings.default_retry_count
+            )
+            self.confirm.expect(cue, target, values, now, int(retries))
+            self.log("info", f"{verb} {where}  {name}  -> {target.name} {cue.address} {args_text}")
+        else:
+            # Protokol and other listen-only targets never echo. "sent" means
+            # the datagram went out; it must not age into UNCONFIRMED.
+            self.confirm.mark(cue.id, "sent")
+            self.log(
+                "info",
+                f"{verb} {where}  {name}  -> {target.name} {cue.address} {args_text} (sent)",
+            )
 
     def _resend(self, pending: Pending) -> None:
         try:

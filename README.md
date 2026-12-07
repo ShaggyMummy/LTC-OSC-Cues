@@ -1,6 +1,6 @@
 # LTC-OSC-Cues
 
-LTC-OSC-Cues chases SMPTE LTC timecode on an audio input and sends OSC to Resolume (or any other target) when the timecode is inside a cue's range. It is a standalone replacement for an older Unreal Engine project: one operator, one Windows machine beside the Resolume computer, no game engine.
+LTC-OSC-Cues chases SMPTE LTC timecode on an audio input and sends OSC to Resolume (or any other target) when the timecode is inside a cue's range. It is a standalone replacement for an older Unreal Engine project: one operator, beside the Resolume computer. Linux (CachyOS) is the first test machine; Windows is the show machine later.
 
 It runs on Python 3.11+ with open-source libraries only (PySide6, sounddevice, python-osc, numpy). The LTC decoder is built in. There is no network account and no API key.
 
@@ -9,7 +9,7 @@ It runs on Python 3.11+ with open-source libraries only (PySide6, sounddevice, p
 * Listens to one channel of an audio input and decodes Linear Timecode (24, 25, 29.97 drop-frame, or 30 fps). The rate is detected from the audio. Either polarity is fine, and a rewinding tape is recognised.
 * Shows a large clock, the detected rate, an input meter, and a lock state: **LOCKED**, **FREEWHEEL**, **HOLD**, **TC LOST**, or **TC LOST - EJECTED**.
 * Fires OSC cues from a list you edit in the window.
-* Listens for the OSC echo Resolume sends back, and marks each cue pending, confirmed, or unconfirmed.
+* Listens for the OSC echo Resolume sends back, and marks each cue pending, confirmed, or unconfirmed. Targets that only receive (Protokol) are marked sent.
 * If timecode disappears for longer than the loss timeout, sends an eject list once (for example `/composition/disconnectall`) and shows **TC LOST - EJECTED**.
 * Saves the show as JSON, and can round-trip the cue list through CSV.
 
@@ -31,24 +31,109 @@ While timecode sits inside a range, that cue is a candidate. If several ranges o
 * **Eject / Panic** sends the eject list immediately. It does not re-fire the cue you are sitting in; scrub out of the range, or locate, to bring a clip back. The checkbox gates automatic eject on timecode loss only. Panic always sends.
 * A timecode offset is added to the decoded clock before cues are matched. `+00:00:01:00` means "the show is one second ahead of the LTC".
 
-Each send waits for an OSC message with the same address and arguments. Integers and floats compare numerically (`1` confirms `1.0`). Bools accept `true`/`false` and `1`/`0`. If nothing matching arrives within the confirm timeout (default 500 ms), the row is marked **UNCONFIRMED** and the log says so. Retries default to 0. Set a global default, or type a number in the cue's Retries cell to override it. A blank cell uses the global default.
+Each target has **Confirm** (expect an OSC echo). The built-in Resolume target starts with it on. A target you add starts with it off, which is what you want for Protokol: Protokol only receives, so waiting for an echo would mark every cue unconfirmed. With Confirm off, a successful send shows **sent** and stays there.
+
+When Confirm is on, the app waits for a message with the same address and arguments. Integers and floats compare numerically (`1` confirms `1.0`). Bools accept `true`/`false` and `1`/`0`. If nothing matching arrives within the confirm timeout (default 500 ms), the row is marked **UNCONFIRMED** and the log says so. Retries default to 0. Set a global default, or type a number in the cue's Retries cell to override it. A blank cell uses the global default. Retries apply only when Confirm is on.
 
 The **GO** button manually fires the next cue (the earliest start still ahead of the playhead). Each row also has its own Fire button. Manual fires do not change what the chase will do on its own.
 
 ## Setup
 
-Windows is the machine this is for. Linux runs the same code.
-
 ```bash
 git clone https://origin.cursor.com/git/shaggymummy/LTC-OSC-Cues.git
 cd LTC-OSC-Cues
 python -m venv .venv
-# Windows: .venv\Scripts\activate
+```
+
+Activate the venv, then install. Python 3.11 or newer.
+
+bash (and Windows Git Bash):
+
+```bash
 source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-Python 3.11 or newer. On Windows, the installer from python.org is enough. PortAudio comes with the `sounddevice` wheel; you do not install it separately.
+fish:
+
+```fish
+source .venv/bin/activate.fish
+pip install -e ".[dev]"
+```
+
+Windows Command Prompt: `.venv\Scripts\activate.bat`. PowerShell: `.venv\Scripts\Activate.ps1`. On Windows the `sounddevice` wheel brings PortAudio with it. On Linux, PortAudio is a system package; see below. If it is missing, the window still opens, the log names the install command, and the internal generator still runs.
+
+## Linux
+
+CachyOS is the Linux machine this is written for (Arch-based, fish shell). The same steps work on other Arch systems. Qt 6 follows the session: Wayland when you are on Wayland, X11 (`xcb`) otherwise. You do not set `QT_QPA_PLATFORM` unless a compositor misbehaves (`QT_QPA_PLATFORM=wayland` or `QT_QPA_PLATFORM=xcb`).
+
+### Packages
+
+```fish
+sudo pacman -S portaudio python
+```
+
+`python` on CachyOS is 3.11 or newer. `portaudio` is `libportaudio.so.2`, which `sounddevice` opens at runtime. The pip wheel does not bundle it on Linux.
+
+Fedora, if you are on a dnf system instead: `sudo dnf install portaudio python3`.
+
+### venv
+
+```fish
+git clone https://origin.cursor.com/git/shaggymummy/LTC-OSC-Cues.git
+cd LTC-OSC-Cues
+python -m venv .venv
+source .venv/bin/activate.fish
+pip install -e ".[dev]"
+python -m osc_cues
+```
+
+bash is the same commands with `source .venv/bin/activate` instead of `activate.fish`.
+
+### Audio devices
+
+CachyOS uses PipeWire. PortAudio does not have a PipeWire host of its own; it reaches PipeWire through the PulseAudio and ALSA host APIs, and sometimes JACK. The input picker shows that name in brackets, for example `Analog [ALSA] (2 ch)` or `HD Audio [PulseAudio] (8 ch)`. Pick the interface the LTC cable is plugged into.
+
+The channel box is 1-based. Channel 1 is the first input of the device you picked. On a multichannel interface, LTC is often a single channel of a larger bank; choose that channel and watch the meter. A quiet meter means the wrong device or the wrong channel, not a decoder failure.
+
+### Firewall
+
+OSC in and out is UDP. Traffic to `127.0.0.1` (Protokol or Resolume on this machine) does not need a firewall hole. If Resolume is on another machine and echoes never arrive, open the receive port (default 7001).
+
+CachyOS does not enable a firewall by default. If you turned **firewalld** on:
+
+```fish
+sudo firewall-cmd --add-port=7001/udp --permanent && sudo firewall-cmd --reload
+```
+
+If you turned **ufw** on:
+
+```fish
+sudo ufw allow 7001/udp
+```
+
+### AppImage
+
+From the repository root:
+
+```fish
+bash scripts/build_linux.sh
+./dist/LTC-OSC-Cues-x86_64.AppImage
+```
+
+The script builds an onedir bundle with PyInstaller, copies `libportaudio.so.2` in when the system has it, and packs one file with appimagetool (downloaded on first run; FUSE is not required to run the tool). Build it on Linux. It is not a Windows exe.
+
+### Protokol
+
+[Protokol](https://hexler.net/protokol) only receives OSC. It does not echo, so leave **Confirm** unchecked on that target. New targets start that way. The Resolume target starts with Confirm on.
+
+1. In Protokol, note the listen port (8000 is a common choice).
+2. In LTC-OSC-Cues, add a target: name `Protokol`, host `127.0.0.1`, port `8000`, Confirm off.
+3. Point a cue at that target, or use an existing cue and switch its target.
+4. Press **Fire**, or open the Generator tab, enable it, and Locate into that cue's range.
+5. The cue row shows **sent**. Protokol shows the address and the arguments. Nothing comes back on the OSC receive port, and the row does not turn unconfirmed.
+
+If Confirm was left on, the same send shows pending and then **UNCONFIRMED** after the timeout. That is the echo check working, not a failed UDP send.
 
 ## Run
 
@@ -95,7 +180,7 @@ Command Prompt (`scripts\build_windows.bat`) does the same thing: create `.venv`
 pyinstaller packaging\osc_cues.spec --noconfirm --clean
 ```
 
-The executable is `dist\OSC-Cues.exe` (one file, no console window). The spec collects the PortAudio library that `sounddevice` ships. On Linux or macOS the same spec produces a binary for that OS, not a Windows exe.
+The executable is `dist\OSC-Cues.exe` (one file, no console window). The spec collects the PortAudio library that `sounddevice` ships on Windows. A Linux AppImage is a separate build: `scripts/build_linux.sh`.
 
 ## Resolume
 
@@ -113,7 +198,7 @@ Addresses that show up constantly in Resolume's own OSC map:
 | Clear layer 1 | `/composition/layers/1/clear` |
 | Clear the composition | `/composition/disconnectall` |
 
-Layer and clip numbers in the address are the numbers you see in the UI. Resolume's OSC shortcut list (the address shown when you edit a shortcut, or the incoming monitor) is the list to trust if a build uses a different path. Put the same arguments Resolume echoes into the cue. If a cue sits on **UNCONFIRMED**, look at the RX lines in the log: that is the echo, and the cue's arguments need to match it. A target that does not echo will always go unconfirmed; raise the timeout or leave retries at 0 and use the highlight as information.
+Layer and clip numbers in the address are the numbers you see in the UI. Resolume's OSC shortcut list (the address shown when you edit a shortcut, or the incoming monitor) is the list to trust if a build uses a different path. Put the same arguments Resolume echoes into the cue. If a cue sits on **UNCONFIRMED**, look at the RX lines in the log: that is the echo, and the cue's arguments need to match it. A target that does not echo, with Confirm left on, will go unconfirmed. Turn Confirm off for those targets (see Protokol above).
 
 `examples/example_show.json` is a small show aimed at `127.0.0.1:7000`, with a 15 minute default window, one short cue that ends early, and `/composition/disconnectall` as the eject message.
 
@@ -143,7 +228,7 @@ JSON, version 1. `examples/example_show.json` is a complete one.
     ]
   },
   "targets": [
-    {"id": "resolume", "name": "Resolume", "host": "127.0.0.1", "port": 7000}
+    {"id": "resolume", "name": "Resolume", "host": "127.0.0.1", "port": 7000, "expect_confirmation": true}
   ],
   "cues": [
     {
@@ -165,6 +250,7 @@ JSON, version 1. `examples/example_show.json` is a complete one.
 * `retry_count` on a cue overrides `default_retry_count`. Omit it to use the global number.
 * `nominal_fps` is `24`, `25`, `29.97df`, or `30`. It is the rate used before LTC locks, and the generator's rate. Once LTC locks, cue times are read at the detected rate.
 * `jump_tolerance_frames` is how far a single decoded frame may stray before it is treated as a locate rather than a glitch. The decoder has to see the new position twice before the clock follows it.
+* `expect_confirmation` on a target. `true` waits for an echo (Resolume). `false` marks the cue sent (Protokol). Files saved before this field existed still wait for an echo.
 
 CSV columns, for a spreadsheet: `enabled,start,end,label,target,address,args,retry_count`. The target cell is the target's **name**. `args` uses the same `int:1; string:"go"` text as the grid. A blank `end` means the default window. Import replaces the cue list. `examples/example_cues.csv` matches the example show.
 
@@ -187,6 +273,6 @@ CSV columns, for a spreadsheet: `enabled,start,end,label,target,address,args,ret
 * 29.97 and 30 cannot be told apart by speed (they differ by 0.1%). A signal near 30 fps is **29.97 DF** when the drop-frame flag is set, and **30** when it is clear. 29.97 non-drop is reported as 30. 23.976 is reported as 24.
 * User bits and the date are ignored. There is no MIDI timecode.
 * One input channel. The clock does not generate LTC out.
-* Confirmation only works if the target echoes the same address and arguments. Other targets still get the cue; they will show as unconfirmed.
-* A Windows `.exe` has to be built on Windows.
+* Confirmation only completes when the target echoes the same address and arguments and **Confirm** is on for that target. With Confirm off, the row stays on sent after a successful UDP send.
+* A Windows `.exe` has to be built on Windows. A Linux AppImage has to be built on Linux (`scripts/build_linux.sh`).
 * Overlapping ranges do not all fire. The latest start wins. That is intentional.

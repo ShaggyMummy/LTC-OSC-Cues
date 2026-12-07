@@ -47,6 +47,9 @@ class Target:
     name: str
     host: str = "127.0.0.1"
     port: int = 7000
+    # Resolume echoes the message it applied. Protokol and other monitors only
+    # receive, so a new generic target does not wait for an echo.
+    expect_confirmation: bool = False
 
 
 @dataclass
@@ -104,7 +107,13 @@ class Show:
 
 
 def default_show() -> Show:
-    target = Target(id="resolume", name="Resolume", host="127.0.0.1", port=7000)
+    target = Target(
+        id="resolume",
+        name="Resolume",
+        host="127.0.0.1",
+        port=7000,
+        expect_confirmation=True,
+    )
     settings = Settings(
         eject_messages=[
             EjectMessage(target_id="resolume", address="/composition/disconnectall"),

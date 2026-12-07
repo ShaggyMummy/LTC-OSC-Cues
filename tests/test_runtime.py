@@ -210,6 +210,20 @@ def test_confirmation_match_timeout_and_retry() -> None:
     assert runtime.confirm.state("retry") == "confirmed"
 
 
+def test_listen_only_target_is_sent_not_unconfirmed() -> None:
+    runtime, sender = _runtime(_cue("00:00:00:00", "/protokol", args=[OscArg("int", 1)]))
+    runtime.show.targets[0].expect_confirmation = False
+    runtime.ingest(_at(0), 0.0, trusted=True)
+    cue_id = runtime.show.cues[0].id
+    assert runtime.confirm.state(cue_id) == "sent"
+    assert _addresses(sender) == ["/protokol"]
+    runtime.hold(2.0)
+    runtime.poll(2.0)
+    assert runtime.confirm.state(cue_id) == "sent"
+    assert not any("UNCONFIRMED" in line for line in runtime.messages)
+    assert any("(sent)" in line for line in runtime.messages)
+
+
 def test_offset_shifts_the_show_clock() -> None:
     runtime, sender = _runtime(_cue("00:00:01:00", "/shifted"))
     runtime.show.settings.timecode_offset = "00:00:01:00"

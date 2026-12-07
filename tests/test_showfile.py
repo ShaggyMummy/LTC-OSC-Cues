@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from osc_cues.cues import CueEngine
@@ -53,6 +54,11 @@ def test_json_roundtrip(tmp_path) -> None:
     assert loaded.cues[0].retry_count == 2
     assert loaded.cues[0].args[1].value == "go"
     assert loaded.cues[0].end == "01:00:10:00"
+    assert loaded.targets[0].expect_confirmation is True
+    loaded.targets[0].expect_confirmation = False
+    save_show(path, loaded)
+    again = load_show(path)
+    assert again.targets[0].expect_confirmation is False
 
 
 def test_csv_roundtrip_matches_targets_by_name(tmp_path) -> None:
@@ -78,6 +84,17 @@ def test_csv_roundtrip_matches_targets_by_name(tmp_path) -> None:
     assert imported[0].address.endswith("/connect")
     assert imported[0].args[0].value == 1.0
     assert imported[0].end is None
+
+
+def test_old_show_without_confirm_flag_still_expects_an_echo(tmp_path) -> None:
+    show = default_show()
+    path = tmp_path / "old.json"
+    save_show(path, show)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    del data["targets"][0]["expect_confirmation"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    loaded = load_show(path)
+    assert loaded.targets[0].expect_confirmation is True
 
 
 def test_example_show_picks_the_latest_start_in_range() -> None:

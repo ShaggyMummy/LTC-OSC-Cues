@@ -77,7 +77,13 @@ def show_to_dict(show: Show) -> dict:
             ],
         },
         "targets": [
-            {"id": target.id, "name": target.name, "host": target.host, "port": target.port}
+            {
+                "id": target.id,
+                "name": target.name,
+                "host": target.host,
+                "port": target.port,
+                "expect_confirmation": target.expect_confirmation,
+            }
             for target in show.targets
         ],
         "cues": [_cue_dict(cue) for cue in show.cues],
@@ -227,11 +233,17 @@ def _cue_from(item: dict) -> Cue:
 
 
 def _target_from(item: dict) -> Target:
+    # Shows saved before this field existed always waited for an echo.
+    if "expect_confirmation" in item:
+        expect = bool(item.get("expect_confirmation"))
+    else:
+        expect = True
     return Target(
         id=str(item.get("id") or new_id()),
         name=str(item.get("name") or "Target"),
         host=str(item.get("host") or "127.0.0.1"),
         port=int(item.get("port", 7000)),
+        expect_confirmation=expect,
     )
 
 

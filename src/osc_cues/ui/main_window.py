@@ -63,6 +63,7 @@ _IDLE = QColor("#14171c")
 _ACTIVE = QColor("#3a3014")
 _PENDING = QColor("#3d3418")
 _CONFIRMED = QColor("#16321f")
+_SENT = QColor("#1a3048")
 _FAILED = QColor("#4a1c1c")
 
 
@@ -260,8 +261,13 @@ class MainWindow(QMainWindow):
     def _build_targets_tab(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        self.target_table = QTableWidget(0, 4)
-        self.target_table.setHorizontalHeaderLabels(["Name", "Host", "Port", ""])
+        self.target_table = QTableWidget(0, 5)
+        self.target_table.setHorizontalHeaderLabels(["Name", "Host", "Port", "Confirm", ""])
+        confirm_header = self.target_table.horizontalHeaderItem(3)
+        if confirm_header is not None:
+            confirm_header.setToolTip(
+                "Expect an OSC echo. On for Resolume. Off for Protokol and other listen-only targets."
+            )
         self.target_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.target_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.target_table.itemChanged.connect(self._target_item_changed)
@@ -274,7 +280,10 @@ class MainWindow(QMainWindow):
         row.addWidget(add)
         row.addWidget(remove)
         row.addStretch(1)
-        note = QLabel("Test sends /osc-cues/test with the target name. Resolume's default input is 127.0.0.1:7000.")
+        note = QLabel(
+            "Confirm waits for an echo (Resolume). Leave it off for Protokol. "
+            "Test sends /osc-cues/test. Resolume's default input is 127.0.0.1:7000."
+        )
         note.setObjectName("hint")
         row.addWidget(note)
         layout.addLayout(row)
@@ -546,9 +555,19 @@ class MainWindow(QMainWindow):
             table.setItem(row, 1, self._text_item(target.host))
             port = self._text_item(str(target.port))
             table.setItem(row, 2, port)
+            confirm = QTableWidgetItem()
+            confirm.setFlags(
+                Qt.ItemFlag.ItemIsUserCheckable
+                | Qt.ItemFlag.ItemIsEnabled
+                | Qt.ItemFlag.ItemIsSelectable
+            )
+            confirm.setCheckState(
+                Qt.CheckState.Checked if target.expect_confirmation else Qt.CheckState.Unchecked
+            )
+            table.setItem(row, 3, confirm)
             button = QPushButton("Test")
             button.clicked.connect(lambda _=False, tid=target.id: self.runtime.test_target(tid))
-            table.setCellWidget(row, 3, button)
+            table.setCellWidget(row, 4, button)
         table.blockSignals(False)
         self._loading = False
 
@@ -570,12 +589,14 @@ class MainWindow(QMainWindow):
             except ValueError:
                 item.setText(str(target.port))
                 return
+        elif item.column() == 3:
+            target.expect_confirmation = item.checkState() == Qt.CheckState.Checked
         self._refresh_target_combos()
         self._mark_dirty()
 
     def _add_target(self) -> None:
         self.runtime.show.targets.append(
-            Target(id=new_id(), name="Target", host="127.0.0.1", port=8000)
+            Target(id=new_id(), name="Target", host="127.0.0.1", port=8000, expect_confirmation=False)
         )
         self._rebuild_targets()
         self._refresh_target_combos()
@@ -912,10 +933,17 @@ class MainWindow(QMainWindow):
         self.device_combo.blockSignals(True)
         self.device_combo.clear()
         if not self.audio.available():
-            self.device_combo.addItem("Audio input unavailable", None)
+            self.device_combo.addItem("PortAudio missing — see the log", None)
+            if self.audio.error:
+                self.runtime.log("error", self.audio.error)
+                self.status_label.setText(self.audio.error)
         else:
             devices = self.audio.list_devices()
-            if not devices:
+            if self.audio.error and not devices:
+                self.device_combo.addItem("Audio input unavailable — see the log", None)
+                self.runtime.log("error", self.audio.error)
+                self.status_label.setText(self.audio.error)
+            elif not devices:
                 self.device_combo.addItem("No input devices", None)
             for device in devices:
                 self.device_combo.addItem(device.label, device)
@@ -1179,9 +1207,13 @@ class MainWindow(QMainWindow):
         for row, cue in enumerate(self.runtime.show.cues):
             state = snap.status.get(cue.id, "idle")
             status_item = self.table.item(row, COL_STATUS)
-            label = {"idle": "—", "pending": "pending", "confirmed": "confirmed", "unconfirmed": "UNCONFIRMED"}.get(
-                state, state
-            )
+            label = {
+                "idle": "—",
+                "pending": "pending",
+                "confirmed": "confirmed",
+                "sent": "sent",
+                "unconfirmed": "UNCONFIRMED",
+            }.get(state, state)
             if status_item is not None and status_item.text() != label:
                 self.table.blockSignals(True)
                 status_item.setText(label)
@@ -1190,6 +1222,8 @@ class MainWindow(QMainWindow):
                 color = _FAILED
             elif state == "pending":
                 color = _PENDING
+            elif state == "sent":
+                color = _SENT
             elif cue.id == snap.active_id:
                 color = _ACTIVE
             elif state == "confirmed":
